@@ -1,0 +1,345 @@
+<!-- 니트 도안 컴파일러 · KnitLang -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>KnitLang · 뜨개 도안 컴파일러 & 실시간 에디터</title>
+<meta name="description" content="뜨개 도안을 코드처럼 작성·검증하는 컴파일러. 코 수 오류를 실시간으로 잡고, 무늬 반복 배수를 자동 분석하며, 차트를 그려줍니다. 무료·설치 불필요.">
+<meta property="og:title" content="KnitLang · 뜨개 도안 컴파일러">
+<meta property="og:description" content="뜨개 명령어를 코드처럼 검증하고 차트로 그리는 무료 도구. 코 수 오류·무늬 배수 실시간 검사.">
+<style>
+  :root{
+    --bg:#f6f3ec; --panel:#fff; --ink:#2a271f; --sub:#7a7266; --line:#e6dfd1;
+    --accent:#b4654a; --accent-d:#9a5138; --ok:#3f7d5e; --okbg:#e7f3ec; --err:#c0392b; --errbg:#fbeae8;
+    --warn:#a6791f; --warnbg:#f7efdc;
+    --code:#f2ecdf; --mono:'SF Mono','Consolas','D2Coding','Courier New',monospace;
+    --shadow:0 1px 2px rgba(0,0,0,.05),0 10px 30px rgba(60,40,20,.06);
+    --lh:24px;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{--bg:#1b1916; --panel:#252118; --ink:#f0eadf; --sub:#a89e8e; --line:#39332a;
+      --accent:#cf7a5e; --accent-d:#e0906f; --ok:#7fbf9c; --okbg:#1e2c24; --err:#e8837a; --errbg:#2e211f;
+      --warn:#d9b35f; --warnbg:#2c2717; --code:#2f2a20;
+      --shadow:0 1px 2px rgba(0,0,0,.3),0 10px 30px rgba(0,0,0,.35);}
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 -apple-system,'Segoe UI',Roboto,'Malgun Gothic',sans-serif}
+  .page{max-width:940px;margin:0 auto;padding:22px 18px 60px}
+  header h1{font-size:22px;margin:0 0 4px}
+  header h1 .em{color:var(--accent)}
+  header p{margin:0;color:var(--sub);font-size:14px}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:18px}
+  @media (max-width:800px){.grid{grid-template-columns:1fr}}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px;box-shadow:var(--shadow)}
+  .card h2{margin:0 0 10px;font-size:14px;text-transform:uppercase;letter-spacing:.05em;color:var(--sub);display:flex;justify-content:space-between;align-items:center}
+  .card h2 .live{font-size:11px;color:var(--ok);background:var(--okbg);padding:2px 8px;border-radius:20px;letter-spacing:0;text-transform:none;font-weight:700}
+
+  /* 에디터: 거터 + textarea */
+  .editor{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--code);font-family:var(--mono);font-size:14px;line-height:var(--lh)}
+  .editor:focus-within{outline:2px solid var(--accent);outline-offset:-1px}
+  .gutter{flex:0 0 auto;padding:12px 8px 12px 0;text-align:right;color:var(--sub);user-select:none;overflow:hidden;min-width:38px;background:color-mix(in srgb,var(--ink) 4%,var(--code))}
+  .gutter div{height:var(--lh);padding-right:8px;position:relative;white-space:nowrap}
+  .gutter div.err{color:var(--err);font-weight:700}
+  .gutter div.err::after{content:'';position:absolute;right:2px;top:9px;width:6px;height:6px;border-radius:50%;background:var(--err)}
+  #src{flex:1;min-height:200px;border:0;background:transparent;color:var(--ink);font-family:inherit;font-size:inherit;line-height:inherit;
+    padding:12px 12px;resize:vertical;tab-size:2;white-space:pre;overflow-wrap:normal;overflow-x:auto}
+  #src:focus{outline:0}
+
+  .btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+  button{border:1px solid var(--line);background:var(--panel);color:var(--ink);padding:9px 13px;border-radius:9px;font-size:13px;cursor:pointer}
+  button.primary{background:var(--accent);color:#fff;border-color:transparent;font-weight:700}
+  .status{padding:10px 12px;border-radius:10px;font-weight:700;font-size:14px;margin-bottom:10px}
+  .status.ok{background:var(--okbg);color:var(--ok)}
+  .status.err{background:var(--errbg);color:var(--err)}
+  .diag{font-family:var(--mono);font-size:13px;line-height:1.7}
+  .diag .e{color:var(--err);cursor:pointer;padding:2px 4px;border-radius:5px}
+  .diag .e:hover{background:var(--errbg)}
+  .diag .w{color:var(--warn);cursor:pointer;padding:2px 4px;border-radius:5px}
+  .diag .w:hover{background:var(--warnbg)}
+  table{width:100%;border-collapse:collapse;font-size:13px;margin-top:6px}
+  th,td{text-align:right;padding:5px 8px;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums}
+  th:first-child,td:first-child{text-align:left}
+  td.mono{font-family:var(--mono);text-align:left}
+  .flow{color:var(--ok);font-weight:700}
+  canvas{max-width:100%;border:1px solid var(--line);border-radius:10px;background:var(--panel);margin-top:6px}
+  .legend{display:flex;flex-wrap:wrap;gap:10px 16px;margin-top:12px;font-size:12.5px;color:var(--sub)}
+  .legend span{display:inline-flex;align-items:center;gap:6px}
+  .legend i{width:22px;height:22px;border:1px solid var(--line);border-radius:4px;display:inline-flex;align-items:center;justify-content:center;font-family:var(--mono);font-weight:700;color:var(--ink);font-style:normal;background:var(--panel)}
+  .ref{font-size:12.5px;color:var(--sub);line-height:1.8;margin-top:8px}
+  .ref code{background:var(--code);padding:1px 6px;border-radius:5px;font-family:var(--mono)}
+  .full{grid-column:1/-1}
+
+  /* 무늬 반복 분석 */
+  .patt .head{font-weight:700;font-size:14px;margin-bottom:6px}
+  .patt .unit{font-family:var(--mono);background:var(--code);padding:8px 10px;border-radius:8px;font-size:13px;margin-bottom:8px}
+  .patt .verdict{font-weight:700;padding:8px 10px;border-radius:8px;font-size:13.5px}
+  .patt .verdict.ok{background:var(--okbg);color:var(--ok)}
+  .patt .verdict.bad{background:var(--warnbg);color:var(--warn)}
+  .sizes{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+  .sizes button{padding:6px 11px;border-radius:20px;font-family:var(--mono);font-size:13px}
+  .sizes button.cur{background:var(--accent);color:#fff;border-color:transparent}
+  .muted{color:var(--sub);font-size:13px}
+</style>
+
+<div class="page">
+  <header>
+    <h1>🧶 KnitLang <span class="em">컴파일러</span></h1>
+    <p>뜨개 도안을 코드처럼 작성 → 코 수 오류·무늬 배수를 실시간 검증하고 차트로 그립니다.</p>
+  </header>
+
+  <div class="grid">
+    <div class="card">
+      <h2>source · 도안 코드 <span class="live">● LIVE</span></h2>
+      <div class="editor"><div class="gutter" id="gutter"></div><textarea id="src" spellcheck="false" wrap="off"></textarea></div>
+      <div class="btns">
+        <button id="ex1">레이스(정상)</button>
+        <button id="ex2">삼각형(늘림)</button>
+        <button id="ex3">에러</button>
+        <button id="ex4">무늬 배수</button>
+      </div>
+      <div class="ref">
+        <b>문법</b> · <code>CO 10</code> 코잡기 · <code>k2, yo, k2tog</code> 명령 ·
+        <code>(yo, k2tog) x3</code> 반복 · <code>// 주석</code> · <code>1행:</code> 라벨 무시
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>output · 컴파일 결과</h2>
+      <div id="status" class="status">—</div>
+      <div id="diag" class="diag"></div>
+      <table id="report" style="display:none"><thead>
+        <tr><th>줄</th><th>명령</th><th>소비</th><th>생산</th></tr>
+      </thead><tbody></tbody></table>
+    </div>
+
+    <div class="card patt" id="pattCard">
+      <h2>무늬 반복 분석</h2>
+      <div id="pattBody"><div class="muted">반복 <code>(...)xN</code>이 있는 줄이 있으면 무늬 단위와 유효 코 수를 분석합니다.</div></div>
+    </div>
+
+    <div class="card">
+      <h2>chart · 시각화 (아래→위)</h2>
+      <canvas id="chart" width="360" height="160"></canvas>
+      <div class="legend">
+        <span><i></i> k 겉</span><span><i>•</i> p 안</span><span><i>O</i> yo 구멍</span>
+        <span><i>/</i> k2tog</span><span><i>\</i> ssk</span><span><i>M</i> m1</span><span><i>V</i> kfb</span>
+      </div>
+    </div>
+  </div>
+  <p style="text-align:center;color:var(--sub);font-size:12.5px;margin-top:24px">무료 · 설치 불필요 · 모든 처리는 브라우저에서 · made for knitters 🧶</p>
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+
+const OPS = {
+  k:{c:1,p:1,sym:''}, p:{c:1,p:1,sym:'•'}, yo:{c:0,p:1,sym:'O'},
+  k2tog:{c:2,p:1,sym:'/'}, p2tog:{c:2,p:1,sym:'/'}, ssk:{c:2,p:1,sym:'\\'},
+  k3tog:{c:3,p:1,sym:'/'}, m1:{c:0,p:1,sym:'M'}, kfb:{c:1,p:2,sym:'V'}, sl:{c:1,p:1,sym:'‧'},
+};
+const REP_RE = /\(([^()]*)\)\s*[x*×]\s*(\d+)/i;
+
+function expandRepeats(line){
+  line = line.replace(/\[/g,'(').replace(/\]/g,')');
+  let guard=0;
+  while(REP_RE.test(line)){
+    line = line.replace(REP_RE,(_,inner,n)=>Array(+n).fill(inner.trim()).join(', '));
+    if(++guard>200) throw {msg:'반복 전개가 너무 깊습니다(괄호 확인).'};
+  }
+  return line;
+}
+function resolveToken(tok){
+  const t=tok.trim().toLowerCase(); if(!t) return null;
+  if(OPS[t]) return {name:t,...OPS[t]};
+  const m=t.match(/^(k|p|sl)(\d+)$/);
+  if(m){ const b=OPS[m[1]]; return {name:m[1],rep:+m[2],c:b.c*+m[2],p:b.p*+m[2],sym:b.sym}; }
+  throw {msg:`알 수 없는 명령: '${tok.trim()}'`};
+}
+function parseRow(line){
+  const toks=expandRepeats(line).split(',').map(s=>s.trim()).filter(Boolean);
+  const ops=[]; let c=0,p=0;
+  for(const tk of toks){ const op=resolveToken(tk); if(op){ops.push(op);c+=op.c;p+=op.p;} }
+  return {ops,consume:c,produce:p};
+}
+function cleanLine(raw){
+  return raw.replace(/\/\/.*$/,'').trim().replace(/^\s*[\w가-힣]+\s*[:：]/,'').trim();
+}
+
+function compile(text){
+  const rawLines=text.split('\n');
+  let available=null, castOn=null;
+  const rows=[], errors=[]; let rowNo=0;
+  rawLines.forEach((raw,i)=>{
+    const line=cleanLine(raw);
+    if(!line) return;
+    const co=line.match(/^(?:co|cast\s*on|코잡기)\s+(\d+)/i);
+    if(co){ available=+co[1]; castOn=+co[1]; return; }
+    rowNo++;
+    let parsed;
+    try{ parsed=parseRow(line); }
+    catch(e){ errors.push({line:i+1,row:rowNo,msg:e.msg}); rows.push({line:i+1,row:rowNo,src:line,error:e.msg}); return; }
+    if(available===null){ available=parsed.consume; castOn=parsed.consume; }
+    let error=null;
+    if(parsed.consume!==available){
+      error = parsed.consume>available
+        ? `코 부족: 이 줄은 ${parsed.consume}코를 쓰는데 바늘엔 ${available}코뿐 (${parsed.consume-available}코 모자람).`
+        : `코 남음: 이 줄은 ${parsed.consume}코만 쓰는데 바늘엔 ${available}코 있음 (${available-parsed.consume}코 남음).`;
+      errors.push({line:i+1,row:rowNo,msg:error});
+    }
+    rows.push({line:i+1,row:rowNo,src:line,...parsed,availBefore:available,error});
+    available=parsed.produce;
+  });
+  return {ok:errors.length===0&&rows.length>0, rows, errors, finalStitches:available, castOn};
+}
+
+/* ---- 무늬 반복 분석: (…)xN 있는 줄에서 무늬단위 감지 ---- */
+function analyzeRepeat(text, castOn){
+  const rawLines=text.split('\n'); let best=null;
+  rawLines.forEach((raw)=>{
+    const line=cleanLine(raw); const m=line.match(REP_RE); if(!m) return;
+    const n=+m[2];
+    const edges=line.replace(REP_RE,'').replace(/,\s*,/g,',').replace(/^\s*,|,\s*$/g,'').trim();
+    let gc,ec;
+    try{ gc=parseRow(m[1]).consume; ec=edges?parseRow(edges).consume:0; }catch(e){ return; }
+    if(gc>0 && (!best||n>best.n)) best={groupSrc:m[1].trim(),mult:gc,offset:ec,n};
+  });
+  if(!best) return null;
+  const {mult,offset}=best;
+  const valid = castOn!=null && castOn>=offset+mult && (castOn-offset)%mult===0;
+  // 현재 근처의 유효 코 수 목록
+  const sizes=[]; const kCur = castOn!=null ? Math.max(1,Math.round((castOn-offset)/mult)) : 3;
+  for(let k=Math.max(1,kCur-2); k<=kCur+4 && sizes.length<7; k++) sizes.push(offset+k*mult);
+  return {...best, valid, castOn, sizes};
+}
+
+/* ---- 거터(줄번호 + 에러표시) ---- */
+function updateGutter(text, errLines){
+  const n=text.split('\n').length, gut=$('#gutter');
+  let html=''; for(let i=1;i<=n;i++) html+=`<div class="${errLines.has(i)?'err':''}">${i}</div>`;
+  gut.innerHTML=html; gut.scrollTop=$('#src').scrollTop;
+}
+$('#src').addEventListener('scroll',()=>{ $('#gutter').scrollTop=$('#src').scrollTop; });
+
+/* 에러 클릭 → 해당 줄 선택 */
+function focusLine(lineNo){
+  const ta=$('#src'), lines=ta.value.split('\n');
+  let start=0; for(let i=0;i<lineNo-1;i++) start+=lines[i].length+1;
+  const end=start+(lines[lineNo-1]||'').length;
+  ta.focus(); ta.setSelectionRange(start,end);
+  // 스크롤 맞추기
+  const lh=parseFloat(getComputedStyle(ta).lineHeight);
+  ta.scrollTop=Math.max(0,(lineNo-3)*lh);
+  $('#gutter').scrollTop=ta.scrollTop;
+}
+
+/* ---- 메인 실행 ---- */
+function run(){
+  const text=$('#src').value;
+  const res=compile(text);
+  const errLines=new Set(res.errors.map(e=>e.line));
+  updateGutter(text, errLines);
+
+  const status=$('#status'), diag=$('#diag'), report=$('#report');
+  if(res.rows.length===0){
+    status.className='status'; status.textContent='— 코드를 입력하세요';
+    diag.innerHTML=''; report.style.display='none'; clearChart(); renderPatt(null); return;
+  }
+  if(res.ok){ status.className='status ok'; status.textContent=`✓ 컴파일 성공 — ${res.rows.length}줄, 완성 ${res.finalStitches}코`; diag.innerHTML=''; }
+  else{ status.className='status err'; status.textContent=`✗ 컴파일 오류 ${res.errors.length}건`;
+    diag.innerHTML=res.errors.map(e=>`<div class="e" data-line="${e.line}">✗ line ${e.line} (${e.row}행): ${e.msg}</div>`).join(''); }
+
+  report.style.display='';
+  report.querySelector('tbody').innerHTML=res.rows.map(r=>{
+    if(r.error && r.consume===undefined) return `<tr><td>${r.line}</td><td class="mono" style="color:var(--err)">${r.src}</td><td colspan="2" style="color:var(--err)">파싱 실패</td></tr>`;
+    const flow=r.error?`<span style="color:var(--err)">✗</span>`:`<span class="flow">${r.availBefore}→${r.produce}</span>`;
+    return `<tr><td>${r.line}</td><td class="mono">${r.src}</td><td>${r.consume}</td><td>${r.produce} &nbsp;${flow}</td></tr>`;
+  }).join('');
+
+  drawChart(res.rows);
+  renderPatt(analyzeRepeat(text, res.castOn));
+}
+
+/* 무늬 분석 패널 렌더 */
+function renderPatt(a){
+  const body=$('#pattBody');
+  if(!a){ body.innerHTML='<div class="muted">반복 <code>(...)xN</code>이 있는 줄이 있으면 무늬 단위와 유효 코 수를 분석합니다.</div>'; return; }
+  const rule = a.offset>0 ? `${a.mult}코 배수 + ${a.offset}코` : `${a.mult}코 배수`;
+  const verdict = a.castOn==null ? '' :
+    (a.valid
+      ? `<div class="verdict ok">✓ 현재 CO ${a.castOn}코는 이 무늬에 맞습니다 (${a.mult}코 반복 ${Math.round((a.castOn-a.offset)/a.mult)}회${a.offset?` + 가장자리 ${a.offset}코`:''}).</div>`
+      : `<div class="verdict bad">⚠ 현재 CO ${a.castOn}코는 무늬 배수에 맞지 않습니다. 아래 유효 코 수 중 하나로 잡으세요.</div>`);
+  body.innerHTML =
+    `<div class="head">감지된 무늬 단위</div>
+     <div class="unit">( ${a.groupSrc} ) → <b>${rule}</b></div>
+     ${verdict}
+     <div class="head" style="margin-top:12px">유효한 코 수</div>
+     <div class="sizes">${a.sizes.map(s=>`<button data-co="${s}" class="${s===a.castOn?'cur':''}">${s}</button>`).join('')}</div>
+     <div class="muted" style="margin-top:8px">숫자를 누르면 <code>CO</code>가 그 값으로 바뀝니다.</div>`;
+}
+/* 유효 코 수 클릭 → CO 교체 */
+$('#pattBody').addEventListener('click',e=>{
+  const b=e.target.closest('button[data-co]'); if(!b) return;
+  const co=b.dataset.co, ta=$('#src');
+  if(/^(?:co|cast\s*on|코잡기)\s+\d+/im.test(ta.value)) ta.value=ta.value.replace(/^(\s*(?:co|cast\s*on|코잡기)\s+)\d+/im,`$1${co}`);
+  else ta.value=`CO ${co}\n`+ta.value;
+  run();
+});
+$('#diag').addEventListener('click',e=>{ const d=e.target.closest('[data-line]'); if(d) focusLine(+d.dataset.line); });
+
+/* ---- 차트 ---- */
+function clearChart(){ const c=$('#chart'); c.getContext('2d').clearRect(0,0,c.width,c.height); }
+function getVar(v){ return getComputedStyle(document.body).getPropertyValue(v).trim()||'#000'; }
+function drawChart(rows){
+  const valid=rows.filter(r=>!r.error&&r.ops);
+  const c=$('#chart'), g=c.getContext('2d');
+  if(valid.length===0){ c.width=360;c.height=70; g.clearRect(0,0,c.width,c.height);
+    g.fillStyle=getVar('--sub'); g.font='13px sans-serif'; g.fillText('유효한 줄이 없어 차트를 그릴 수 없습니다.',14,40); return; }
+  const grid=valid.map(r=>{ const cells=[]; for(const op of r.ops){ for(let k=0;k<op.p;k++) cells.push(k===0?op.sym:''); } return cells; });
+  const maxW=Math.max(...grid.map(x=>x.length));
+  const cell=26,padL=10,padR=34,padT=8,padB=8;
+  c.width=maxW*cell+padL+padR; c.height=grid.length*cell+padT+padB;
+  g.clearRect(0,0,c.width,c.height);
+  const ink=getVar('--ink'), line='rgba(140,140,140,.35)', knitBg=getVar('--panel');
+  g.textAlign='center'; g.textBaseline='middle';
+  for(let r=0;r<grid.length;r++){
+    const cells=grid[r], yTop=padT+(grid.length-1-r)*cell, rowW=cells.length*cell, xStart=padL+(maxW*cell-rowW)/2;
+    for(let x=0;x<cells.length;x++){
+      const cx=xStart+x*cell, cy=yTop;
+      g.fillStyle=knitBg; g.fillRect(cx,cy,cell,cell);
+      g.strokeStyle=line; g.lineWidth=1; g.strokeRect(cx+.5,cy+.5,cell,cell);
+      const s=cells[x];
+      if(s){ g.fillStyle=(s==='/'||s==='\\')?getVar('--accent'):ink; g.font=`16px monospace`; g.fillText(s,cx+cell/2,cy+cell/2+1); }
+    }
+    g.fillStyle=ink; g.font='11px sans-serif'; g.textAlign='left';
+    g.fillText(valid[r].row, padL+maxW*cell+6, yTop+cell/2); g.textAlign='center';
+  }
+}
+
+/* ---- 예시 ---- */
+const EX1=`CO 10
+// 아이릿 레이스: yo(구멍)와 k2tog(줄임)가 짝을 이뤄 코 수 유지
+k2, yo, k2tog, k2, yo, k2tog, k2
+p10
+k2, yo, k2tog, k2, yo, k2tog, k2
+p10`;
+const EX2=`CO 3
+// 가장자리에서 늘려 삼각형
+k1, m1, k1, m1, k1
+k5
+k1, m1, k3, m1, k1
+k7`;
+const EX3=`CO 10
+// k2를 k3으로 → 11코 소비, 코 수 안 맞음
+k3, yo, k2tog, k2, yo, k2tog, k2
+p10`;
+const EX4b=`CO 18
+// 무늬 = 4코 배수 + 2코(양끝 1코씩). CO를 바꿔보세요.
+k1, (k2tog, yo, k2) x4, k1
+p18`;
+
+$('#ex1').onclick=()=>{ $('#src').value=EX1; run(); };
+$('#ex2').onclick=()=>{ $('#src').value=EX2; run(); };
+$('#ex3').onclick=()=>{ $('#src').value=EX3; run(); };
+$('#ex4').onclick=()=>{ $('#src').value=EX4b; run(); };
+$('#src').addEventListener('input',run);
+
+$('#src').value=EX1; run();
+</script>
